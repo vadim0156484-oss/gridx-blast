@@ -110,7 +110,7 @@ def claim_daily_bonus(user_id: int) -> tuple[bool, str, float]:
             left = BONUS_COOLDOWN_SECONDS - elapsed
             hours = left // 3600
             mins = (left % 3600) // 60
-            return False, f"⏳ Бонус буде доступний через <b>{hours}г {mins}хв</b>.", 0.0
+            return False, f"⏳ Next daily bonus available in <b>{hours}h {mins}m</b>.", 0.0
 
         new_streak = (row["streak"] or 0) + 1
         reward = 0.025 if new_streak % 7 == 0 else 0.005
@@ -126,7 +126,7 @@ def claim_daily_bonus(user_id: int) -> tuple[bool, str, float]:
             (reward, new_streak, now_ts, user_id),
         )
         conn.commit()
-        return True, f"🎁 Отримано щоденний бонус: <b>+{reward:.3f} GRID</b> (серія: <b>{new_streak} дн.</b>)!", reward
+        return True, f"🎁 Daily bonus claimed: <b>+{reward:.3f} GRID</b> (streak: <b>{new_streak} days</b>)!", reward
 
 
 def build_main_keyboard(invite_link: str) -> InlineKeyboardMarkup:
@@ -134,17 +134,17 @@ def build_main_keyboard(invite_link: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🎮 Play GridX Blast", web_app=WebAppInfo(url=WEBAPP_URL))],
         [
-            InlineKeyboardButton("📊 Мій прогрес", callback_data="stats"),
-            InlineKeyboardButton("🏆 Топ 10", callback_data="top"),
+            InlineKeyboardButton("📊 My Progress", callback_data="stats"),
+            InlineKeyboardButton("🏆 Top 10", callback_data="top"),
         ],
         [
-            InlineKeyboardButton("🎁 Бонус 24h", callback_data="bonus"),
+            InlineKeyboardButton("🎁 Daily Bonus", callback_data="bonus"),
             InlineKeyboardButton(
-                "👥 Запросити",
+                "👥 Invite",
                 url=f"https://t.me/share/url?url={invite_link}&text=Play%20GridX%20Blast%20and%20earn%20GRID!",
             ),
         ],
-        [InlineKeyboardButton("📢 Канал", url=CHANNEL_URL)],
+        [InlineKeyboardButton("📢 Channel", url=CHANNEL_URL)],
     ])
 
 
@@ -152,23 +152,23 @@ def format_stats_text(user_id: int, first_name: str, username: str | None) -> st
     player, _ = get_or_create_player(user_id, username, first_name)
     rank = get_rank(user_id)
     return (
-        f"📊 <b>{first_name} — Прогрес гравця</b>\n"
-        f"• Баланс: <b>{player['balance']:.3f} GRID</b>\n"
-        f"• Рекорд: <b>{player['best_score']}</b>\n"
-        f"• Серія входів: <b>{player['streak']} дн.</b>\n"
-        f"• Запрошено друзів: <b>{player['invites']}</b>\n"
-        f"• Позиція в рейтингу: <b>#{rank}</b>"
+        f"📊 <b>{first_name} — Player Progress</b>\n"
+        f"• Balance: <b>{player['balance']:.3f} GRID</b>\n"
+        f"• Best Score: <b>{player['best_score']}</b>\n"
+        f"• Daily Streak: <b>{player['streak']} days</b>\n"
+        f"• Friends Invited: <b>{player['invites']}</b>\n"
+        f"• Global Rank: <b>#{rank}</b>"
     )
 
 
 def format_top_text() -> str:
     leaders = get_top_players(10)
     if not leaders:
-        return "🏆 Поки що немає гравців у базі. Заходь першим!"
-    lines = ["🏆 <b>Топ-10 гравців GridX Blast</b>\n"]
+        return "🏆 No players yet. Be the first to join!"
+    lines = ["🏆 <b>Top 10 GridX Blast Players</b>\n"]
     for idx, p in enumerate(leaders, start=1):
         medal = "🥇" if idx == 1 else "🥈" if idx == 2 else "🥉" if idx == 3 else f"{idx}."
-        lines.append(f"{medal} <b>{p['first_name']}</b> — {p['balance']:.3f} GRID (Рекорд: {p['best_score']})")
+        lines.append(f"{medal} <b>{p['first_name']}</b> — {p['balance']:.3f} GRID (Best: {p['best_score']})")
     return "\n".join(lines)
 
 
@@ -253,7 +253,7 @@ async def invite_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     invite_link = f"https://t.me/{context.bot.username}?start=ref_{user.id}"
     await update.message.reply_text(
-        f"👥 Твоє реферальне посилання (+0.025 GRID за друга):\n<code>{invite_link}</code>",
+        f"👥 Your referral link (+0.025 GRID per friend):\n<code>{invite_link}</code>",
         parse_mode="HTML",
     )
 
