@@ -2152,23 +2152,13 @@
          * Falls back to a 5s simulated ad when running locally without an SDK block ID.
          */
         const AD_SDK_CONFIG = {
-            enabled: true,
-            blockId: '68699'
+        enabled: true,
+            blockId: '68699',
+            fallbackOnUnavailable: true
         };
+        let adsgramController = null;
 
-        function showUnskippableAd(onComplete, opts = {}) {
-            if (AD_SDK_CONFIG.enabled && window.Adsgram) {
-                try {
-                    const controller = window.Adsgram.init({ blockId: AD_SDK_CONFIG.blockId });
-                    controller.show()
-                        .then(() => onComplete())
-                        .catch(() => showCallout('AD UNAVAILABLE\nTRY AGAIN', '#fb7185'));
-                    return;
-                } catch (err) {
-                    console.warn('Ad SDK fallback:', err);
-                }
-            }
-
+        function playFallbackAd(onComplete, opts = {}) {
             const modal = document.getElementById('rewarded-ad-modal');
             const timerEl = document.getElementById('ad-timer-text');
             const fillEl = document.getElementById('ad-progress-fill');
@@ -2194,6 +2184,31 @@
                     }, 250);
                 }
             }, 1000);
+        }
+
+        function showUnskippableAd(onComplete, opts = {}) {
+            if (AD_SDK_CONFIG.enabled && window.Adsgram) {
+                try {
+                    if (!adsgramController) {
+                        adsgramController = window.Adsgram.init({ blockId: AD_SDK_CONFIG.blockId });
+                    }
+                    adsgramController.show()
+                        .then(() => onComplete())
+                        .catch((err) => {
+                            console.warn('AdsGram unavailable:', err);
+                            if (AD_SDK_CONFIG.fallbackOnUnavailable) {
+                                playFallbackAd(onComplete, opts);
+                            } else {
+                                showCallout('AD UNAVAILABLE\nTRY AGAIN', '#fb7185');
+                            }
+                        });
+                    return;
+                } catch (err) {
+                    console.warn('Ad SDK fallback:', err);
+                }
+            }
+
+            playFallbackAd(onComplete, opts);
         }
         function closeAllModals() {
             document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.add('hidden'));
