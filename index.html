@@ -2148,11 +2148,11 @@
         }
         /**
          * Rewarded Video Ad Hook:
-         * Connect your real Telegram Mini App ad network SDK here (e.g., AdsGram / Monetag).
-         * Falls back to a 5s simulated ad when running locally without an SDK block ID.
+         * Uses cached AdsGram controller for blockId 68699 with safe 5s fallback
+         * when no fill / frequency cap occurs.
          */
         const AD_SDK_CONFIG = {
-        enabled: true,
+            enabled: true,
             blockId: '68699',
             fallbackOnUnavailable: true
         };
@@ -2228,8 +2228,8 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         init_data: initData,
-                        score: scoreToSend, 
-                        best_score: scoreToSend
+                        score: scoreToSend,
+                        best_score: scoreToSend,
                         balance_delta: deltaToSend
                     })
                 });
