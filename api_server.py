@@ -1,4 +1,5 @@
-# ... existing code ...
+import hashlib
+import hmac
 import json
 import os
 import sqlite3
@@ -6,6 +7,8 @@ from contextlib import contextmanager
 from urllib.parse import parse_qsl
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 
 try:
     import psycopg2
@@ -13,9 +16,6 @@ try:
 except ImportError:  # pragma: no cover
     psycopg2 = None
     RealDictCursor = None
-
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
