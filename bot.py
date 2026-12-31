@@ -216,3 +216,167 @@ def claim_daily_bonus(user_id: int) -> tuple[bool, str, float]:
 
 
 def build_main_keyboard(invite_link: str) -> InlineKeyboardMarkup:
+    """Build primary inline keyboard for GridX Blast."""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🎮 Play GridX Blast", web_app=WebAppInfo(url=WEBAPP_URL))],
+        [
+            InlineKeyboardButton("📊 My Progress", callback_data="stats"),
+            InlineKeyboardButton("🏆 Top 10", callback_data="top"),
+        ],
+        [
+            InlineKeyboardButton("🎁 Daily Bonus", callback_data="bonus"),
+            InlineKeyboardButton(
+                "👥 Invite",
+                url=f"https://t.me/share/url?url={invite_link}&text=Play%20GridX%20Blast%20and%20earn%20GRID!",
+            ),
+        ],
+        [InlineKeyboardButton("📢 Channel", url=CHANNEL_URL)],
+    ])
+
+
+def format_stats_text(user_id: int, first_name: str, username: str | None) -> str:
+    player, _ = get_or_create_player(user_id, username, first_name)
+    rank = get_rank(user_id)
+    return (
+        f"📊 <b>{first_name} — Player Progress</b>\n"
+        f"• Balance: <b>{player['balance']:.3f} GRID</b>\n"
+        f"• Best Score: <b>{player['best_score']}</b>\n"
+        f"• Daily Streak: <b>{player['streak']} days</b>\n"
+        f"• Friends Invited: <b>{player['invites']}</b>\n"
+        f"• Global Rank: <b>#{rank}</b>"
+    )
+
+
+def format_top_text() -> str:
+    leaders = get_top_players(10)
+    if not leaders:
+        return "🏆 No players yet. Be the first to join!"
+    lines = ["🏆 <b>Top 10 GridX Blast Players</b>\n"]
+    for idx, p in enumerate(leaders, start=1):
+        medal = "🥇" if idx == 1 else "🥈" if idx == 2 else "🥉" if idx == 3 else f"{idx}."
+        lines.append(f"{medal} <b>{p['first_name']}</b> — {p['balance']:.3f} GRID (Best: {p['best_score']})")
+    return "\n".join(lines)
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not user or not update.message:
+        return
+
+    referrer_id = None
+    if context.args:
+        arg = context.args[0]
+        if arg.startswith("ref_"):
+            raw_id = arg.replace("ref_", "", 1)
+            if raw_id.isdigit():
+                referrer_id = int(raw_id)
+
+    player, is_new = get_or_create_player(user.id, user.username, user.first_name, referrer_id)
+    rank = get_rank(user.id)
+    invite_link = f"https://t.me/{context.bot.username}?start=ref_{user.id}"
+
+    if is_new and referrer_id and referrer_id != user.id:
+        try:
+            await context.bot.send_message(
+                chat_id=referrer_id,
+                text=(
+                    f"🎉 New friend joined via your invite: <b>{user.first_name}</b>!\n"
+                    f"Bonus: <b>+0.025 GRID</b>."
+                ),
+                parse_mode="HTML",
+            )
+        except Exception as exc:
+            logging.warning("Could not notify referrer %s: %s", referrer_id, exc)
+
+    progress_card = (
+        f"⚡ <b>GridX Blast</b> — Welcome, <b>{user.first_name}</b>!\n\n"
+        f"<b>Your Progress Card:</b>\n"
+        f"• Balance: <b>{player['balance']:.3f} GRID</b>\n"
+        f"• Best Score: <b>{player['best_score']}</b>\n"
+        f"• Daily Streak: <b>{player['streak']} days</b>\n"
+        f"• Friends Invited: <b>{player['invites']}</b>\n"
+        f"• Rank: <b>#{rank}</b>\n\n"
+        f"Invite link:\n<code>{invite_link}</code>"
+    )
+
+    await update.message.reply_text(
+        progress_card,
+        reply_markup=build_main_keyboard(invite_link),
+        parse_mode="HTML",
+    )
+
+
+async def stats_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not user or not update.message:
+        return
+    invite_link = f"https://t.me/{context.bot.username}?start=ref_{user.id}"
+    await update.message.reply_text(
+        format_stats_text(user.id, user.first_name, user.username),
+        reply_markup=build_main_keyboard(invite_link),
+        parse_mode="HTML",
+    )
+
+
+async def top_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
+    await update.message.reply_text(format_top_text(), parse_mode="HTML")
+
+
+async def bonus_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not user or not update.message:
+        return
+    get_or_create_player(user.id, user.username, user.first_name)
+    _, msg, _ = claim_daily_bonus(user.id)
+    await update.message.reply_text(msg, parse_mode="HTML")
+
+
+async def invite_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not user or not update.message:
+        return
+    invite_link = f"https://t.me/{context.bot.username}?start=ref_{user.id}"
+    await update.message.reply_text(
+        f"👥 Your referral link (+0.025 GRID per friend):\n<code>{invite_link}</code>",
+        parse_mode="HTML",
+    )
+
+
+async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    user = update.effective_user
+    if not query or not user:
+        return
+    await query.answer()
+
+    if query.data == "stats":
+        invite_link = f"https://t.me/{context.bot.username}?start=ref_{user.id}"
+        await query.message.reply_text(
+            format_stats_text(user.id, user.first_name, user.username),
+            reply_markup=build_main_keyboard(invite_link),
+            parse_mode="HTML",
+        )
+    elif query.data == "top":
+        await query.message.reply_text(format_top_text(), parse_mode="HTML")
+    elif query.data == "bonus":
+        get_or_create_player(user.id, user.username, user.first_name)
+        _, msg, _ = claim_daily_bonus(user.id)
+        await query.message.reply_text(msg, parse_mode="HTML")
+
+
+def main() -> None:
+    init_db()
+    app = Application.builder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("stats", stats_cmd))
+    app.add_handler(CommandHandler("top", top_cmd))
+    app.add_handler(CommandHandler("bonus", bonus_cmd))
+    app.add_handler(CommandHandler("invite", invite_cmd))
+    app.add_handler(CallbackQueryHandler(callback_router))
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
