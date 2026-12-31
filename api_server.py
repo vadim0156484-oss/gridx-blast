@@ -21,15 +21,15 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DB_PATH = os.getenv("DB_PATH", "gridx_blast.db")
 ALLOWED_ORIGINS = [
-# ... existing code ...
-    if "id" not in user:
-        raise HTTPException(status_code=400, detail="Missing user id")
-    return user
+    o.strip()
+    for o in os.getenv(
+        "ALLOWED_ORIGINS",
+        "https://vadim0156484-oss.github.io,https://web.telegram.org",
+    ).split(",")
+    if o.strip()
+]
 
-
-def _pg_dsn(url: str) -> str:
-    """Normalize PostgreSQL URL and ensure SSL is enabled when needed."""
-    normalized = url.replace("postgres://", "postgresql://", 1)
+app = FastAPI(title="GridX Blast Sync API")
     if "sslmode=" not in normalized and "render.com" not in normalized and ".internal" not in normalized:
         sep = "&" if "?" in normalized else "?"
         normalized = f"{normalized}{sep}sslmode=require"
