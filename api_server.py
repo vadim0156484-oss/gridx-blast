@@ -30,6 +30,55 @@ ALLOWED_ORIGINS = [
 ]
 
 app = FastAPI(title="GridX Blast Sync API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["POST", "OPTIONS"],
+    allow_headers=["*"],
+)
+
+
+class SyncRequest(BaseModel):
+    init_data: str = Field(..., min_length=1)
+    score: int = Field(0, ge=0, le=5_000_000)
+    balance_delta: float = Field(0.0, ge=0.0, le=1.0)
+
+
+def verify_telegram_init_data(init_data: str, bot_token: str) -> dict:
+    """Validate Telegram Mini App initData HMAC-SHA256 signature and return user dict."""
+    if not bot_token:
+        raise HTTPException(status_code=500, detail="BOT_TOKEN is not configured")
+
+    parsed = dict(parse_qsl(init_data, keep_blank_values=True))
+    received_hash = parsed.pop("hash", None)
+    if not received_hash:
+        raise HTTPException(status_code=401, detail="Missing initData hash")
+
+    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
+    secret_key = hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
+    computed_hash = hmac.new(secret_key, data_check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    if not hmac.compare_digest(computed_hash, received_hash):
+        raise HTTPException(status_code=401, detail="Invalid initData signature")
+
+    raw_user = parsed.get("user")
+    if not raw_user:
+        raise HTTPException(status_code=400, detail="Missing user in initData")
+
+    try:
+        user = json.loads(raw_user)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail="Invalid user JSON") from exc
+
+    if "id" not in user:
+        raise HTTPException(status_code=400, detail="Missing user id")
+    return user
+
+
+def _pg_dsn(url: str) -> str:
+    """Normalize PostgreSQL URL and ensure SSL is enabled when needed."""
+    normalized = url.replace("postgres://", "postgresql://", 1)
     if "sslmode=" not in normalized and "render.com" not in normalized and ".internal" not in normalized:
         sep = "&" if "?" in normalized else "?"
         normalized = f"{normalized}{sep}sslmode=require"
