@@ -2193,9 +2193,11 @@
                         adsgramController = window.Adsgram.init({ blockId: AD_SDK_CONFIG.blockId });
                     }
                     adsgramController.show()
-                        .then(() => onComplete())
-                        .catch((err) => {
-                            console.warn('AdsGram unavailable:', err);
+    .then(() => {
+        if (typeof onComplete === 'function') onComplete();
+        syncProgressToServer();
+    })
+    .catch((err) => {
                             if (AD_SDK_CONFIG.fallbackOnUnavailable) {
                                 playFallbackAd(onComplete, opts);
                             } else {
