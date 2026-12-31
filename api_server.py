@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 try:
     import psycopg2
     from psycopg2.extras import RealDictCursor
-except ImportError:  # pragma: no cover
+except ImportError:
     psycopg2 = None
     RealDictCursor = None
 
@@ -46,7 +46,6 @@ class SyncRequest(BaseModel):
 
 
 def verify_telegram_init_data(init_data: str, bot_token: str) -> dict:
-    """Validate Telegram Mini App initData HMAC-SHA256 signature and return user dict."""
     if not bot_token:
         raise HTTPException(status_code=500, detail="BOT_TOKEN is not configured")
 
@@ -66,18 +65,13 @@ def verify_telegram_init_data(init_data: str, bot_token: str) -> dict:
     if not raw_user:
         raise HTTPException(status_code=400, detail="Missing user in initData")
 
-    try:
-        user = json.loads(raw_user)
-    except json.JSONDecodeError as exc:
-        raise HTTPException(status_code=400, detail="Invalid user JSON") from exc
-
+    user = json.loads(raw_user)
     if "id" not in user:
         raise HTTPException(status_code=400, detail="Missing user id")
     return user
 
 
 def _pg_dsn(url: str) -> str:
-    """Normalize PostgreSQL URL and ensure SSL is enabled when needed."""
     normalized = url.replace("postgres://", "postgresql://", 1)
     if "sslmode=" not in normalized and "render.com" not in normalized and ".internal" not in normalized:
         sep = "&" if "?" in normalized else "?"
@@ -86,8 +80,6 @@ def _pg_dsn(url: str) -> str:
 
 
 class DBConnection:
-    """Thin compatibility wrapper for SQLite and PostgreSQL queries."""
-
     def __init__(self, conn, is_postgres: bool):
         self._conn = conn
         self.is_postgres = is_postgres
@@ -107,7 +99,6 @@ class DBConnection:
 
 @contextmanager
 def get_db():
-    """Yield a DBConnection for PostgreSQL (if DATABASE_URL set) or SQLite fallback."""
     if DATABASE_URL:
         if psycopg2 is None:
             raise HTTPException(status_code=500, detail="psycopg2-binary is not installed")
@@ -125,7 +116,6 @@ def get_db():
 
 
 def ensure_table() -> None:
-    """Ensure players table exists if API starts before bot.py."""
     with get_db() as db:
         if db.is_postgres:
             db.execute(
@@ -171,7 +161,6 @@ def on_startup() -> None:
 
 @app.post("/api/sync")
 def sync_progress(payload: SyncRequest) -> dict:
-    """Verify Telegram Mini App auth and sync best_score + GRID balance delta."""
     user = verify_telegram_init_data(payload.init_data, BOT_TOKEN)
     user_id = int(user["id"])
     username = user.get("username") or ""
